@@ -74,7 +74,6 @@
       </div>
       <button onclick="toggleMobileSidebar(false)" class="md:hidden w-8 h-8 rounded-lg hover:bg-slate-100 text-lg leading-none" aria-label="Close menu">&times;</button>
     </div>
-    </div>
 
     <nav class="flex-1 overflow-y-auto p-2.5 space-y-1 text-sm">
       <button data-nav="today" onclick="navigate('today')" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">
@@ -278,7 +277,7 @@
           googleClientId: '',
           googleConnected: false,
           googleEmail: '',
-          invoiceWatermark: '',
+          invoiceWatermark: 'logo.png',
           invoiceWatermarkOpacity: 0.08,
           signatureEnabled: true,
           signature: {
@@ -291,12 +290,12 @@
             extraUrlLabel: '',
             extraUrl: '',
             note: '',
-            fontFamily: 'Inter, Arial, sans-serif',
+            fontFamily: 'Helvetica, Arial, sans-serif',
             nameSize: 16,
             bodySize: 13,
-            nameColor: '#1d63dc',
-            textColor: '#334155',
-            linkColor: '#1d63dc'
+            nameColor: '#E10813',
+            textColor: '#747576',
+            linkColor: '#E10813'
           }
         },
         tagColors: {},
@@ -469,7 +468,8 @@
     let googleTokenExpiry = Number(localStorage.getItem('savage_crm_gtoken_exp') || 0);
     let pendingComposeAttachment = null;
     function ensureCustomSchema() {
-      if (!state.settings) state.settings = { currency: 'EUR', darkMode: false, dailyGoal: 5, fu1Days: 7, fu2Days: 14, archiveDays: 90, googleClientId: '', googleConnected: false, googleEmail: '' };
+      if (!state.settings) state.settings = { currency: 'EUR', darkMode: false, dailyGoal: 5, fu1Days: 7, fu2Days: 14, archiveDays: 90, googleClientId: '', googleConnected: false, googleEmail: '', invoiceWatermark: 'logo.png', invoiceWatermarkOpacity: 0.08 };
+      if (!state.settings.invoiceWatermark) state.settings.invoiceWatermark = 'logo.png';
       if (typeof state.settings.signatureEnabled !== 'boolean') state.settings.signatureEnabled = true;
       if (!state.settings.signature) {
         state.settings.signature = {
@@ -482,12 +482,12 @@
           extraUrlLabel: '',
           extraUrl: '',
           note: '',
-          fontFamily: 'Inter, Arial, sans-serif',
+          fontFamily: 'Helvetica, Arial, sans-serif',
           nameSize: 16,
           bodySize: 13,
-          nameColor: '#1d63dc',
-          textColor: '#334155',
-          linkColor: '#1d63dc'
+          nameColor: '#E10813',
+          textColor: '#747576',
+          linkColor: '#E10813'
         };
       }
       if (!state.contactColumnWidths) state.contactColumnWidths = {};
@@ -1027,6 +1027,7 @@
                     <tr onclick="openContactDrawer('${c.id}')" class="hover:bg-slate-50 cursor-pointer">
                       ${columns.map(col => renderContactCell(c, col)).join('')}
                       <td class="px-4 py-3 text-right whitespace-nowrap space-x-1" onclick="event.stopPropagation()">
+                        <button onclick="openAddContactToPipelineModal('${c.id}')" title="Add to Pipeline" class="px-2 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 rounded-lg hover:bg-emerald-100">💼</button>
                         ${c.email ? `<button onclick="openComposeForContact('${c.id}')" title="Email Contact" class="px-2 py-1 text-xs font-semibold bg-blue-50 text-[#1d63dc] rounded-lg hover:bg-blue-100">✉️</button>` : ''}
                         <button onclick="openContactDrawer('${c.id}')" class="px-2 py-1 text-xs font-semibold bg-slate-100 rounded-lg">Edit</button>
                         <button onclick="deleteContact('${c.id}')" class="px-2 py-1 text-xs font-semibold bg-rose-50 text-rose-600 rounded-lg">Del</button>
@@ -1053,6 +1054,7 @@
             <p class="text-xs text-slate-500">${escapeHtml(c.company || '')}</p>
           </div>
           <div class="flex items-center gap-2">
+            <button type="button" onclick="openAddContactToPipelineModal('${c.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100">💼 Pipeline</button>
             ${c.email ? `<button type="button" onclick="openComposeForContact('${c.id}')" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-[#1d63dc] text-xs font-semibold hover:bg-blue-100">✉️ Email</button>` : ''}
             <button onclick="closeContactDrawer()" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-lg">&times;</button>
           </div>
@@ -1248,6 +1250,74 @@
     function deleteContact(id) {
       state.contacts = state.contacts.filter(c => c.id !== id);
       saveState(); renderCurrentView(); showToast('Contact deleted');
+    }
+
+    function openAddContactToPipelineModal(contactId) {
+      const c = state.contacts.find(x => x.id === contactId);
+      if (!c) return;
+      const pipe = state.pipelines.find(p => p.id === state.activePipelineId) || state.pipelines[0];
+      if (!pipe) return;
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold">Add Contact to Pipeline</h2>
+          <button onclick="closeModal()" class="text-lg">&times;</button>
+        </div>
+        <form onsubmit="submitContactToPipeline(event, '${c.id}')" class="space-y-3 text-xs">
+          <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+            <div class="font-bold">${escapeHtml(c.name)}</div>
+            <div class="text-slate-500">${escapeHtml(c.company || c.email || '')}</div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="font-semibold block mb-1">Pipeline</label>
+              <select name="pipelineId" onchange="const p=state.pipelines.find(x=>x.id===this.value);const sel=this.form.stageId;sel.innerHTML=(p?.stages||[]).map(s=>'<option value=&quot;'+s.id+'&quot;>'+s.name+'</option>').join('');" class="w-full px-2.5 py-1.5 border rounded-lg">
+                ${state.pipelines.map(p => `<option value="${p.id}" ${p.id===pipe.id?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="font-semibold block mb-1">Stage</label>
+              <select name="stageId" class="w-full px-2.5 py-1.5 border rounded-lg">
+                ${pipe.stages.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="font-semibold block mb-1">Est. Value (optional)</label><input name="value" type="number" step="0.01" value="0" class="w-full px-2.5 py-1.5 border rounded-lg" /></div>
+            <div><label class="font-semibold block mb-1">Currency</label><select name="currency" class="w-full px-2.5 py-1.5 border rounded-lg">${['USD','EUR','GBP','CZK'].map(cur=>`<option ${state.settings.currency===cur?'selected':''}>${cur}</option>`).join('')}</select></div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-3 py-1.5 border rounded-lg font-semibold">Cancel</button>
+            <button type="submit" class="px-4 py-1.5 bg-[#1d63dc] text-white rounded-lg font-semibold">Add to Pipeline</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function submitContactToPipeline(e, contactId) {
+      e.preventDefault();
+      const c = state.contacts.find(x => x.id === contactId);
+      if (!c) return;
+      const fd = new FormData(e.target);
+      const pipelineId = fd.get('pipelineId');
+      const stageId = fd.get('stageId');
+      state.deals.unshift({
+        id: 'd_' + Date.now(),
+        contactId: c.id,
+        title: c.name || c.company || 'Outreach Contact',
+        company: c.company || c.email || '',
+        pipelineId,
+        stageId,
+        value: Number(fd.get('value')) || 0,
+        currency: fd.get('currency') || state.settings.currency || 'EUR',
+        probability: 20,
+        closeDate: isoDateOffset(14),
+        customFields: {}
+      });
+      state.activePipelineId = pipelineId;
+      saveState();
+      closeModal();
+      closeContactDrawer();
+      showToast(`${c.name} added to pipeline!`);
     }
 
     function openManageTagsModal() {
@@ -1997,12 +2067,12 @@
 
     function buildSignatureHtml() {
       const s = state.settings?.signature || {};
-      const font = escapeHtml(s.fontFamily || 'Inter, Arial, sans-serif');
+      const font = escapeHtml(s.fontFamily || 'Helvetica, Arial, sans-serif');
       const nameSize = Number(s.nameSize) || 16;
       const bodySize = Number(s.bodySize) || 13;
-      const nameColor = escapeHtml(s.nameColor || '#1d63dc');
-      const textColor = escapeHtml(s.textColor || '#334155');
-      const linkColor = escapeHtml(s.linkColor || '#1d63dc');
+      const nameColor = escapeHtml(s.nameColor || '#E10813');
+      const textColor = escapeHtml(s.textColor || '#747576');
+      const linkColor = escapeHtml(s.linkColor || '#E10813');
       const links = [];
       if (s.websiteUrl) links.push(`<a href="${escapeHtml(s.websiteUrl)}" style="color:${linkColor};text-decoration:none;">${escapeHtml(s.websiteLabel || s.websiteUrl)}</a>`);
       if (s.extraUrl) links.push(`<a href="${escapeHtml(s.extraUrl)}" style="color:${linkColor};text-decoration:none;">${escapeHtml(s.extraUrlLabel || s.extraUrl)}</a>`);
@@ -3449,7 +3519,7 @@
               <div class="col-span-2 sm:col-span-1">
                 <label class="font-semibold block mb-1">Font Family</label>
                 <select onchange="state.settings.signature.fontFamily=this.value;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();" class="w-full px-2 py-1.5 border rounded-lg">
-                  ${['Inter, Arial, sans-serif','Arial, sans-serif','Georgia, serif','Trebuchet MS, sans-serif','Verdana, sans-serif','Courier New, monospace'].map(f => `<option value="${f}" ${state.settings.signature.fontFamily===f?'selected':''}>${f.split(',')[0]}</option>`).join('')}
+                  ${['Helvetica, Arial, sans-serif','Inter, Arial, sans-serif','Arial, sans-serif','Georgia, serif','Trebuchet MS, sans-serif','Verdana, sans-serif','Courier New, monospace'].map(f => `<option value="${f}" ${state.settings.signature.fontFamily===f?'selected':''}>${f.split(',')[0]}</option>`).join('')}
                 </select>
               </div>
               <div><label class="font-semibold block mb-1">Name Size (px)</label><input type="number" min="10" max="32" value="${state.settings.signature.nameSize || 16}" oninput="state.settings.signature.nameSize=Number(this.value)||16;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();" class="w-full px-2 py-1.5 border rounded-lg" /></div>
@@ -3457,22 +3527,22 @@
               <div>
                 <label class="font-semibold block mb-1">Name Color</label>
                 <div class="flex items-center gap-1">
-                  <input id="sig-name-color-picker" type="color" value="${state.settings.signature.nameColor || '#1d63dc'}" oninput="state.settings.signature.nameColor=this.value;document.getElementById('sig-name-color-hex').value=this.value;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();" class="w-8 h-8 shrink-0 rounded cursor-pointer border-0" />
-                  <input id="sig-name-color-hex" type="text" value="${escapeHtml(state.settings.signature.nameColor || '#1d63dc')}" placeholder="#1d63dc" oninput="const v=this.value.trim();if(/^#[0-9a-fA-F]{6}$/.test(v)){state.settings.signature.nameColor=v;document.getElementById('sig-name-color-picker').value=v;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();}" class="w-full min-w-0 px-1.5 py-1.5 border rounded-lg font-mono text-[11px]" />
+                  <input id="sig-name-color-picker" type="color" value="${state.settings.signature.nameColor || '#E10813'}" oninput="state.settings.signature.nameColor=this.value;document.getElementById('sig-name-color-hex').value=this.value;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();" class="w-8 h-8 shrink-0 rounded cursor-pointer border-0" />
+                  <input id="sig-name-color-hex" type="text" value="${escapeHtml(state.settings.signature.nameColor || '#E10813')}" placeholder="#E10813" oninput="const v=this.value.trim();if(/^#[0-9a-fA-F]{6}$/.test(v)){state.settings.signature.nameColor=v;document.getElementById('sig-name-color-picker').value=v;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();}" class="w-full min-w-0 px-1.5 py-1.5 border rounded-lg font-mono text-[11px]" />
                 </div>
               </div>
               <div>
                 <label class="font-semibold block mb-1">Text Color</label>
                 <div class="flex items-center gap-1">
-                  <input id="sig-text-color-picker" type="color" value="${state.settings.signature.textColor || '#334155'}" oninput="state.settings.signature.textColor=this.value;document.getElementById('sig-text-color-hex').value=this.value;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();" class="w-8 h-8 shrink-0 rounded cursor-pointer border-0" />
-                  <input id="sig-text-color-hex" type="text" value="${escapeHtml(state.settings.signature.textColor || '#334155')}" placeholder="#334155" oninput="const v=this.value.trim();if(/^#[0-9a-fA-F]{6}$/.test(v)){state.settings.signature.textColor=v;document.getElementById('sig-text-color-picker').value=v;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();}" class="w-full min-w-0 px-1.5 py-1.5 border rounded-lg font-mono text-[11px]" />
+                  <input id="sig-text-color-picker" type="color" value="${state.settings.signature.textColor || '#747576'}" oninput="state.settings.signature.textColor=this.value;document.getElementById('sig-text-color-hex').value=this.value;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();" class="w-8 h-8 shrink-0 rounded cursor-pointer border-0" />
+                  <input id="sig-text-color-hex" type="text" value="${escapeHtml(state.settings.signature.textColor || '#747576')}" placeholder="#747576" oninput="const v=this.value.trim();if(/^#[0-9a-fA-F]{6}$/.test(v)){state.settings.signature.textColor=v;document.getElementById('sig-text-color-picker').value=v;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();}" class="w-full min-w-0 px-1.5 py-1.5 border rounded-lg font-mono text-[11px]" />
                 </div>
               </div>
               <div>
                 <label class="font-semibold block mb-1">Link Color</label>
                 <div class="flex items-center gap-1">
-                  <input id="sig-link-color-picker" type="color" value="${state.settings.signature.linkColor || '#1d63dc'}" oninput="state.settings.signature.linkColor=this.value;document.getElementById('sig-link-color-hex').value=this.value;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();" class="w-8 h-8 shrink-0 rounded cursor-pointer border-0" />
-                  <input id="sig-link-color-hex" type="text" value="${escapeHtml(state.settings.signature.linkColor || '#1d63dc')}" placeholder="#1d63dc" oninput="const v=this.value.trim();if(/^#[0-9a-fA-F]{6}$/.test(v)){state.settings.signature.linkColor=v;document.getElementById('sig-link-color-picker').value=v;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();}" class="w-full min-w-0 px-1.5 py-1.5 border rounded-lg font-mono text-[11px]" />
+                  <input id="sig-link-color-picker" type="color" value="${state.settings.signature.linkColor || '#E10813'}" oninput="state.settings.signature.linkColor=this.value;document.getElementById('sig-link-color-hex').value=this.value;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();" class="w-8 h-8 shrink-0 rounded cursor-pointer border-0" />
+                  <input id="sig-link-color-hex" type="text" value="${escapeHtml(state.settings.signature.linkColor || '#E10813')}" placeholder="#E10813" oninput="const v=this.value.trim();if(/^#[0-9a-fA-F]{6}$/.test(v)){state.settings.signature.linkColor=v;document.getElementById('sig-link-color-picker').value=v;saveState();document.getElementById('sig-preview').innerHTML=buildSignatureHtml();}" class="w-full min-w-0 px-1.5 py-1.5 border rounded-lg font-mono text-[11px]" />
                 </div>
               </div>
             </div>

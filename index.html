@@ -492,7 +492,8 @@
       }
       if (!state.contactColumnWidths) state.contactColumnWidths = {};
       if (!state.dealColumnWidths) state.dealColumnWidths = {};
-      if (!Array.isArray(state.contactColumnOrder)) state.contactColumnOrder = ['contact', 'company', 'tags', 'email'];
+      if (!Array.isArray(state.contactColumnOrder)) state.contactColumnOrder = ['contact', 'pipeline', 'tags', 'email', 'dateAdded', 'lastEmailed'];
+      else state.contactColumnOrder = state.contactColumnOrder.filter(k => k !== 'company');
       if (!state.tagColors) state.tagColors = {};
       if (!Array.isArray(state.customContactColumns)) state.customContactColumns = [];
       if (!Array.isArray(state.customDealFields)) state.customDealFields = [];
@@ -782,7 +783,6 @@
     function getOrderedContactColumns() {
       const builtIn = [
         { key: 'contact', label: 'Contact', defaultWidth: 220, isCustom: false },
-        { key: 'company', label: 'Company', defaultWidth: 180, isCustom: false },
         { key: 'pipeline', label: 'Pipeline / Stage', defaultWidth: 200, isCustom: false },
         { key: 'tags', label: 'Tags', defaultWidth: 180, isCustom: false },
         { key: 'email', label: 'Email / Phone', defaultWidth: 220, isCustom: false },
@@ -928,14 +928,12 @@
 
     function renderContactCell(c, col) {
       if (col.key === 'contact') {
+        const sub = c.role && c.company ? `${c.role} at ${c.company}` : (c.role || c.company || '');
         return `<td class="px-4 py-3">
           <div class="font-semibold truncate">${escapeHtml(c.name)}</div>
-          <div class="text-xs text-slate-500 truncate">${escapeHtml(c.role || '')}</div>
+          <div class="text-xs text-slate-500 truncate">${escapeHtml(sub)}</div>
           ${renderSocialIcons(c)}
         </td>`;
-      }
-      if (col.key === 'company') {
-        return `<td class="px-4 py-3 text-xs truncate">${escapeHtml(c.company || '')}</td>`;
       }
       if (col.key === 'pipeline') {
         const infos = getContactPipelineInfo(c);
@@ -978,7 +976,6 @@
 
     function getContactSortValue(c, colKey) {
       if (colKey === 'contact') return String(c.name || '').trim().toLowerCase();
-      if (colKey === 'company') return String(c.company || '').trim().toLowerCase();
       if (colKey === 'pipeline') {
         const infos = getContactPipelineInfo(c);
         return infos.length ? `${infos[0].pipelineName} ${infos[0].stageName}`.toLowerCase() : '';
@@ -1079,13 +1076,14 @@
     function openContactDrawer(id) {
       const c = state.contacts.find(x => x.id === id);
       if (!c) return;
+      const drawerSub = c.role && c.company ? `${c.role} at ${c.company}` : (c.role || c.company || '');
       document.getElementById('drawer-backdrop').classList.remove('hidden');
       document.getElementById('contact-drawer').classList.remove('hidden');
       document.getElementById('contact-drawer-content').innerHTML = `
         <div class="p-4 border-b border-slate-200 flex items-center justify-between">
           <div>
             <h2 class="text-base font-bold">${escapeHtml(c.name)}</h2>
-            <p class="text-xs text-slate-500">${escapeHtml(c.company || '')}</p>
+            <p class="text-xs text-slate-500">${escapeHtml(drawerSub)}</p>
           </div>
           <div class="flex items-center gap-2">
             <button type="button" onclick="openAddContactToPipelineModal('${c.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100">💼 Pipeline</button>
@@ -1507,16 +1505,16 @@
                 const stDeals = pipeDeals.filter(d => d.stageId === st.id);
                 return `
                   <div ondragover="event.preventDefault(); this.classList.add('drag-over-col')" ondragleave="this.classList.remove('drag-over-col')" ondrop="dropDealOnStage(event,'${st.id}'); this.classList.remove('drag-over-col')" class="w-72 shrink-0 rounded-2xl border border-slate-200 p-3 space-y-2.5" style="background:${getStageSurfaceColor(st.color, st.bgColor, false)}">
-                    <div class="flex items-center justify-between">
-                      <div class="flex items-center gap-2 min-w-0">
-                        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${st.color}"></span>
-                        <span class="text-xs font-bold truncate">${escapeHtml(st.name)}</span>
-                        <span class="text-[11px] text-slate-500">(${stDeals.length})</span>
-                      </div>
-                      <button onclick="openStageColorModal('${pipe.id}','${st.id}')" title="Stage Colors" class="text-xs px-1.5 py-0.5 rounded hover:bg-slate-200/70">🎨</button>
-                    </div>
-                    <div class="space-y-2 min-h-[120px]">
-                      ${stDeals.map(d => `
+                      ${stDeals.map(d => {
+                        const linkedContact = (state.contacts || []).find(c =>
+                          d.contactId === c.id ||
+                          (!d.contactId && c.company && d.company && c.company.toLowerCase() === d.company.toLowerCase()) ||
+                          (!d.contactId && c.name && d.title && d.title.toLowerCase() === c.name.toLowerCase())
+                        );
+                        const cardSub = linkedContact
+                          ? (linkedContact.role && linkedContact.company ? `${linkedContact.role} at ${linkedContact.company}` : (linkedContact.role || linkedContact.company || d.company || ''))
+                          : (d.company || '');
+                        return `
                         <div draggable="true" ondragstart="draggedDealId='${d.id}'" onclick="openEditDealModal('${d.id}')" class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm cursor-grab active:cursor-grabbing hover:border-blue-300 transition space-y-1.5">
                           <div class="flex items-start justify-between gap-2">
                             <div class="text-xs font-bold">${escapeHtml(d.title)}</div>
@@ -1526,13 +1524,13 @@
                               <button onclick="deleteDeal('${d.id}')" title="Delete Deal" class="text-slate-400 hover:text-rose-500 text-xs">&times;</button>
                             </div>
                           </div>
-                          <div class="text-[11px] text-slate-500">${escapeHtml(d.company || '')}</div>
+                          <div class="text-[11px] text-slate-500">${escapeHtml(cardSub)}</div>
                           <div class="flex items-center justify-between pt-1 text-xs">
                             <span class="font-bold text-[#1d63dc]">${formatCurrency(d.value, d.currency)}</span>
                             <span class="text-[11px] text-slate-400">${escapeHtml(d.closeDate || '')}</span>
                           </div>
                         </div>
-                      `).join('')}
+                      `;}).join('')}
                     </div>
                   </div>
                 `;

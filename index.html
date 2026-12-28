@@ -58,14 +58,21 @@
 </head>
 <body class="bg-slate-50 text-slate-900 h-screen overflow-hidden flex">
 
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="mobile-sidebar-backdrop" onclick="toggleMobileSidebar(false)" class="hidden fixed inset-0 bg-slate-900/40 z-30 md:hidden"></div>
+
   <!-- Sidebar -->
-  <aside class="w-60 shrink-0 bg-white border-r border-slate-200 flex flex-col">
-    <div class="h-14 px-4 flex items-center gap-2.5 border-b border-slate-200">
-      <div class="w-8 h-8 rounded-lg bg-[#1d63dc] text-white font-extrabold flex items-center justify-center text-sm shadow-sm">S</div>
-      <div class="min-w-0">
-        <div class="text-sm font-bold leading-tight truncate">Savage CRM</div>
-        <div class="text-[11px] text-slate-500 truncate">Outreach &amp; Deals</div>
+  <aside id="app-sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-60 shrink-0 bg-white border-r border-slate-200 flex flex-col transform -translate-x-full md:translate-x-0 transition-transform duration-200 ease-out">
+    <div class="h-14 px-4 flex items-center justify-between gap-2.5 border-b border-slate-200">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-[#1d63dc] text-white font-extrabold flex items-center justify-center text-sm shadow-sm shrink-0">S</div>
+        <div class="min-w-0">
+          <div class="text-sm font-bold leading-tight truncate">Savage CRM</div>
+          <div class="text-[11px] text-slate-500 truncate">Outreach &amp; Deals</div>
+        </div>
       </div>
+      <button onclick="toggleMobileSidebar(false)" class="md:hidden w-8 h-8 rounded-lg hover:bg-slate-100 text-lg leading-none" aria-label="Close menu">&times;</button>
+    </div>
     </div>
 
     <nav class="flex-1 overflow-y-auto p-2.5 space-y-1 text-sm">
@@ -105,11 +112,32 @@
   <!-- Main Workspace -->
   <div class="flex-1 flex flex-col min-w-0">
     <!-- Top Header -->
-    <header class="h-14 shrink-0 bg-white border-b border-slate-200 px-4 flex items-center justify-between gap-3">
-      <div class="relative flex-1 max-w-md">
-        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span>
-        <input id="global-search" type="text" placeholder="Search contacts, deals, messages..." oninput="state.globalSearch = this.value; renderCurrentView();" class="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
+    <header class="h-14 shrink-0 bg-white border-b border-slate-200 px-3 md:px-4 flex items-center justify-between gap-2 md:gap-3">
+      <div class="flex items-center gap-2 flex-1 min-w-0">
+        <button onclick="toggleMobileSidebar(true)" class="md:hidden w-8 h-8 shrink-0 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 flex items-center justify-center text-base" aria-label="Open menu">☰</button>
+        <div class="relative flex-1 max-w-md min-w-0">
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span>
+          <input id="global-search" type="text" placeholder="Search contacts, deals, messages..." oninput="state.globalSearch = this.value; renderCurrentView();" class="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
+        </div>
       </div>
+      <div class="flex items-center gap-1.5 md:gap-2 shrink-0">
+        <select id="global-currency" onchange="changeGlobalCurrency(this.value)" class="hidden sm:block px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 focus:outline-none">
+          <option value="USD">USD</option>
+          <option value="EUR">EUR</option>
+          <option value="GBP">GBP</option>
+          <option value="CZK">CZK</option>
+        </select>
+        <button onclick="toggleDarkMode()" title="Toggle Dark/Light Mode" class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 flex items-center justify-center text-sm">
+          <span id="theme-icon">🌙</span>
+        </button>
+        <button onclick="openAddContactModal()" class="px-2.5 md:px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-100"><span class="hidden sm:inline">+ </span>Contact</button>
+        <button onclick="openAddDealModal()" class="px-2.5 md:px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#1d63dc] text-white hover:bg-blue-700"><span class="hidden sm:inline">+ </span>Deal</button>
+      </div>
+    </header>
+
+    <!-- Main View Container -->
+    <main id="app-view" class="flex-1 overflow-y-auto p-3 md:p-5"></main>
+  </div>
       <div class="flex items-center gap-2 shrink-0">
         <select id="global-currency" onchange="changeGlobalCurrency(this.value)" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 focus:outline-none">
           <option value="USD">USD</option>
@@ -601,18 +629,23 @@
       unreadEl.classList.toggle('hidden', unread === 0);
 
       const subEl = document.getElementById('sidebar-pipeline-subtabs');
-      subEl.innerHTML = state.pipelines.map(p => {
-        const count = state.deals.filter(d => d.pipelineId === p.id).length;
-        const active = state.currentView === 'deals' && state.activePipelineId === p.id;
-        return `<button onclick="state.activePipelineId='${p.id}'; navigate('deals');" class="subnav-item ${active ? 'active' : ''} w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-slate-600 hover:bg-slate-100 transition">
-          <span class="truncate">${escapeHtml(p.name)}</span>
-          <span class="text-[10px] opacity-70">${count}</span>
-        </button>`;
-      }).join('') + `<button onclick="openAddPipelineModal()" class="w-full text-left px-2.5 py-1 text-[11px] font-semibold text-[#1d63dc] hover:underline">+ New Pipeline</button>`;
+      if (subEl) {
+        subEl.innerHTML = state.pipelines.map(p => `<button onclick="state.activePipelineId='${p.id}'; navigate('deals');" class="subnav-item w-full text-left px-2.5 py-1 rounded-md text-xs text-slate-600 hover:bg-slate-100 truncate ${state.currentView==='deals'&&state.activePipelineId===p.id?'active':''}">${escapeHtml(p.name)}</button>`).join('');
+      }
+    }
+
+    function toggleMobileSidebar(open) {
+      const aside = document.getElementById('app-sidebar');
+      const backdrop = document.getElementById('mobile-sidebar-backdrop');
+      if (!aside || !backdrop) return;
+      const shouldOpen = typeof open === 'boolean' ? open : aside.classList.contains('-translate-x-full');
+      aside.classList.toggle('-translate-x-full', !shouldOpen);
+      backdrop.classList.toggle('hidden', !shouldOpen);
     }
 
     function navigate(view) {
       state.currentView = view;
+      toggleMobileSidebar(false);
       document.querySelectorAll('.nav-item').forEach(btn => btn.classList.toggle('active', btn.dataset.nav === view));
       updateSidebarBadges();
       renderCurrentView();
@@ -644,11 +677,11 @@
       const pct = Math.min(100, Math.round((sentToday / goal) * 100));
 
       return `
-        <div class="max-w-6xl mx-auto space-y-5">
-          <div class="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <p class="text-xs font-semibold uppercase tracking-wider text-[#1d63dc]">${new Date().toLocaleDateString(undefined, { weekday:'long', month:'long', day:'numeric' })}</p>
-              <h1 class="text-2xl font-bold mt-1">Welcome back!</h1>
+        <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col md:flex-row md:h-[calc(100vh-115px)] min-h-[75vh]">
+          <!-- Folders Sidebar -->
+          <div class="w-full md:w-44 shrink-0 border-b md:border-b-0 md:border-r border-slate-200 p-2.5 md:p-3 flex flex-row md:flex-col flex-wrap gap-1 bg-slate-50">
+            <button onclick="openComposeModal()" class="w-auto md:w-full px-3 md:px-0 py-1.5 md:py-2 mb-0 md:mb-1 rounded-xl bg-[#1d63dc] text-white text-xs font-semibold hover:bg-blue-700">+ Compose</button>
+            <button onclick="syncGmailInbox()" class="w-auto md:w-full px-3 md:px-0 py-1.5 mb-0 md:mb-2 rounded-xl bg-blue-50 text-[#1d63dc] border border-blue-200 text-xs font-semibold hover:bg-blue-100">↻ Sync Gmail</button>
               <p class="text-sm text-slate-500 mt-0.5">Here’s your outreach, pipeline, and task overview.</p>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 min-w-[240px]">
@@ -1763,7 +1796,7 @@
           </div>
 
           <!-- Message List Column -->
-          <div class="w-72 shrink-0 border-r border-slate-200 flex flex-col min-w-0">
+          <div class="w-full md:w-72 shrink-0 border-b md:border-b-0 md:border-r border-slate-200 flex flex-col min-w-0 max-h-64 md:max-h-none">
             <div class="p-2.5 border-b border-slate-200">
               <input type="text" value="${escapeHtml(state.messageSearch || '')}" placeholder="Search ${state.activeMessageFolder}..." oninput="state.messageSearch=this.value; renderCurrentView();" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
             </div>
@@ -2585,34 +2618,37 @@
             `;
           })()}
           <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-            <table class="w-full text-left border-collapse text-sm">
-              <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
-                <tr><th class="px-4 py-3">Invoice #</th><th class="px-4 py-3">Client / Company</th><th class="px-4 py-3">Due</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Amount</th><th class="px-4 py-3 text-right">Actions</th></tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100">
-                ${state.invoices.map(inv => `<tr><td class="px-4 py-3 font-semibold text-xs">${escapeHtml(inv.number)}</td><td class="px-4 py-3">${escapeHtml(inv.company)}</td><td class="px-4 py-3 text-xs text-slate-500">${escapeHtml(inv.dueDate)}</td><td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ${inv.status==='Paid'?'bg-emerald-50 text-emerald-700':inv.status==='Overdue'?'bg-rose-50 text-rose-700':'bg-blue-50 text-[#1d63dc]'}">${escapeHtml(inv.status)}</span></td><td class="px-4 py-3 font-bold">${formatCurrency(inv.amount, inv.currency)}</td><td class="px-4 py-3 text-right space-x-1 whitespace-nowrap"><button onclick="emailVoInvoice('${inv.id}')" class="px-2 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 rounded-lg hover:bg-emerald-100">✉️ Email</button><button onclick="openVoInvoiceModal('${inv.id}')" class="px-2 py-1 text-xs font-semibold bg-slate-100 rounded-lg">Edit</button><button onclick="duplicateVoInvoice('${inv.id}')" class="px-2 py-1 text-xs font-semibold bg-slate-100 rounded-lg">Duplicate</button><button onclick="toggleInvoiceStatus('${inv.id}')" class="px-2 py-1 text-xs font-semibold bg-slate-100 rounded-lg">${inv.status==='Paid'?'Unpaid':'Paid'}</button><button onclick="printVoInvoice('${inv.id}')" class="px-2 py-1 text-xs font-semibold bg-blue-50 text-[#1d63dc] rounded-lg">PDF</button><button onclick="deleteVoInvoice('${inv.id}')" class="px-2 py-1 text-xs font-semibold bg-rose-50 text-rose-600 rounded-lg">Del</button></td></tr>`).join('') || '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">No invoices yet.</td></tr>'}
-              </tbody>
-            </table>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                  <tr><th class="px-4 py-3">Invoice #</th><th class="px-4 py-3">Client / Company</th><th class="px-4 py-3">Due</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Amount</th><th class="px-4 py-3 text-right">Actions</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${state.invoices.map(inv => `<tr><td class="px-4 py-3 font-semibold text-xs">${escapeHtml(inv.number)}</td><td class="px-4 py-3">${escapeHtml(inv.company)}</td><td class="px-4 py-3 text-xs text-slate-500">${escapeHtml(inv.dueDate)}</td><td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ${inv.status==='Paid'?'bg-emerald-50 text-emerald-700':inv.status==='Overdue'?'bg-rose-50 text-rose-700':'bg-blue-50 text-[#1d63dc]'}">${escapeHtml(inv.status)}</span></td><td class="px-4 py-3 font-bold">${formatCurrency(inv.amount, inv.currency)}</td><td class="px-4 py-3 text-right space-x-1 whitespace-nowrap"><button onclick="emailVoInvoice('${inv.id}')" class="px-2 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 rounded-lg hover:bg-emerald-100">✉️ Email</button><button onclick="openVoInvoiceModal('${inv.id}')" class="px-2 py-1 text-xs font-semibold bg-slate-100 rounded-lg">Edit</button><button onclick="duplicateVoInvoice('${inv.id}')" class="px-2 py-1 text-xs font-semibold bg-slate-100 rounded-lg">Duplicate</button><button onclick="toggleInvoiceStatus('${inv.id}')" class="px-2 py-1 text-xs font-semibold bg-slate-100 rounded-lg">${inv.status==='Paid'?'Unpaid':'Paid'}</button><button onclick="printVoInvoice('${inv.id}')" class="px-2 py-1 text-xs font-semibold bg-blue-50 text-[#1d63dc] rounded-lg">PDF</button><button onclick="deleteVoInvoice('${inv.id}')" class="px-2 py-1 text-xs font-semibold bg-rose-50 text-rose-600 rounded-lg">Del</button></td></tr>`).join('') || '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">No invoices yet.</td></tr>'}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       `;
     }
+
     function openVoInvoiceModal(id) {
       const inv = id ? state.invoices.find(i => i.id === id) : null;
       const items = inv ? getInvoiceLineItems(inv) : [{ qty: 1, unit: 'session', description: 'Voice Over Session', unitPrice: '' }];
       const bankVal = inv?.bankAccount || (inv?.currency === 'CZK' ? 'czk' : 'eur');
       const initialDate = inv?.invoiceDate || isoDateOffset(0);
       const initialClientNum = inv?.clientNumber || (inv?.contactId ? (state.contacts.find(c => c.id === inv.contactId)?.clientNumber || '') : '');
-      const initialInvNum = inv?.number || generateNextInvoiceNumber(initialClientNum, initialDate, id || '');
+      const initialInvNum = inv?.number || generateNextInvoiceNumber(initialClientNum, initialDate);
       openModal(`
         <h2 class="text-base font-bold mb-3">${inv ? 'Edit Invoice' : 'New Invoice'}</h2>
-        <form id="vo-invoice-form" onsubmit="submitVoInvoice(event, '${id||''}')" class="space-y-3 text-xs">
+        <form id="vo-invoice-form" onsubmit="submitVoInvoice(event,'${id||''}')" class="space-y-3 text-xs">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label class="font-semibold block mb-1">Link Contact (auto-fills details)</label>
-              <select name="contactId" onchange="onInvoiceClientSelect(this.value, '${id||''}')" class="w-full px-2.5 py-1.5 border rounded-lg">
-                <option value="">— Select contact —</option>
-                ${state.contacts.map(c => `<option value="${c.id}" ${inv?.contactId===c.id?'selected':''}>${escapeHtml(c.invoicingCompany || c.company || c.name)}${c.clientNumber ? ` (#${escapeHtml(c.clientNumber)})` : ''}</option>`).join('')}
+              <label class="font-semibold block mb-1">Select Client (optional auto-fill)</label>
+              <select name="contactId" onchange="onInvoiceClientSelect(this.value,'${id||''}')" class="w-full px-2.5 py-1.5 border rounded-lg">
+                <option value="">-- Choose a contact --</option>
+                ${state.contacts.map(c => `<option value="${c.id}" ${inv?.contactId===c.id?'selected':''}>${escapeHtml(c.company || c.name)}${c.clientNumber ? ' (#' + escapeHtml(c.clientNumber) + ')' : ''}</option>`).join('')}
               </select>
             </div>
             <div>

@@ -138,24 +138,6 @@
     <!-- Main View Container -->
     <main id="app-view" class="flex-1 overflow-y-auto p-3 md:p-5"></main>
   </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <select id="global-currency" onchange="changeGlobalCurrency(this.value)" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 focus:outline-none">
-          <option value="USD">USD</option>
-          <option value="EUR">EUR</option>
-          <option value="GBP">GBP</option>
-          <option value="CZK">CZK</option>
-        </select>
-        <button onclick="toggleDarkMode()" title="Toggle Dark/Light Mode" class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 flex items-center justify-center text-sm">
-          <span id="theme-icon">🌙</span>
-        </button>
-        <button onclick="openAddContactModal()" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-100">+ Contact</button>
-        <button onclick="openAddDealModal()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#1d63dc] text-white hover:bg-blue-700">+ Deal</button>
-      </div>
-    </header>
-
-    <!-- Main View Container -->
-    <main id="app-view" class="flex-1 overflow-y-auto p-5"></main>
-  </div>
 
   <!-- Contact Slide-over Drawer -->
   <div id="drawer-backdrop" onclick="closeContactDrawer()" class="hidden fixed inset-0 bg-slate-900/40 z-40"></div>
@@ -677,11 +659,10 @@
       const pct = Math.min(100, Math.round((sentToday / goal) * 100));
 
       return `
-        <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col md:flex-row md:h-[calc(100vh-115px)] min-h-[75vh]">
-          <!-- Folders Sidebar -->
-          <div class="w-full md:w-44 shrink-0 border-b md:border-b-0 md:border-r border-slate-200 p-2.5 md:p-3 flex flex-row md:flex-col flex-wrap gap-1 bg-slate-50">
-            <button onclick="openComposeModal()" class="w-auto md:w-full px-3 md:px-0 py-1.5 md:py-2 mb-0 md:mb-1 rounded-xl bg-[#1d63dc] text-white text-xs font-semibold hover:bg-blue-700">+ Compose</button>
-            <button onclick="syncGmailInbox()" class="w-auto md:w-full px-3 md:px-0 py-1.5 mb-0 md:mb-2 rounded-xl bg-blue-50 text-[#1d63dc] border border-blue-200 text-xs font-semibold hover:bg-blue-100">↻ Sync Gmail</button>
+        <div class="max-w-5xl mx-auto space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-4 bg-white border border-slate-200 rounded-2xl p-5">
+            <div>
+              <h1 class="text-xl font-bold">Welcome back, Richard</h1>
               <p class="text-sm text-slate-500 mt-0.5">Here’s your outreach, pipeline, and task overview.</p>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 min-w-[240px]">

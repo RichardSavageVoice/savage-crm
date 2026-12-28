@@ -1518,7 +1518,7 @@
         status: 'Draft',
         language: (d.currency || '') === 'CZK' ? 'cs' : 'en',
         invoiceDate: invDate,
-        dueDate: isoDateOffset(30),
+        dueDate: isoDateOffset(14),
         items: [{ qty: 1, unit: 'session', description: d.title || 'Voice Over Session', unitPrice: Number(d.value) || 0 }],
         description: d.title || 'Voice Over Session',
         amount: Number(d.value) || 0
@@ -2207,6 +2207,12 @@
       return `${d}.${m}.${y}`;
     }
 
+    function stripDiacritics(str) {
+      return String(str ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+    }
+
     function generateNextInvoiceNumber(clientNumber, invoiceDate, excludeId = '') {
       const dateStr = (invoiceDate && /^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)) ? invoiceDate : isoDateOffset(0);
       const [year, month] = dateStr.split('-');
@@ -2259,6 +2265,7 @@
       const items = getInvoiceLineItems(inv);
       const cur = inv.currency || 'EUR';
       const total = items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.unitPrice) || 0), 0);
+      const csText = s => isCs ? stripDiacritics(s) : String(s ?? '');
 
       // Optional Watermark Logo (centered behind content)
       if (state.settings?.invoiceWatermark) {
@@ -2289,14 +2296,14 @@
       doc.text('(he/him) freelance voice actor', 16, 25.5);
       doc.setTextColor(40, 40, 40);
       let y = 32;
-      doc.text('Castkova 818/76, 326 00, Plzen, ' + (isCs ? 'Ceska republika' : 'Czech Republic'), 16, y); y += 4.5;
+      doc.text('Částkova 818/76, 326 00, Plzeň, ' + (isCs ? 'Česká republika' : 'Czech Republic'), 16, y); y += 4.5;
       doc.text('+420 736 200 930  |  richard@richardsavagevoice.com', 16, y); y += 4.5;
       doc.text('www.richardsavagevoice.com', 16, y); y += 4.5;
-      doc.text(`${isCs ? 'IC' : 'ID'}: 01217755  |  ${isCs ? 'Nejsem platce DPH.' : 'NonVAT payer'}`, 16, y); y += 4.5;
+      doc.text(`${isCs ? 'IČ' : 'ID'}: 01217755  |  ${isCs ? 'Nejsem plátce DPH.' : 'NonVAT payer'}`, 16, y); y += 4.5;
       if (isCs) {
         doc.setFontSize(7.5);
         doc.setTextColor(100, 100, 100);
-        doc.text('Zivnostensky list vydal Magistrat mesta Plzne c.j. MMP/250816/12 dne 8.11.2012', 16, y);
+        doc.text('Živnostenský list vydal Magistrát města Plzně č.j. MMP/250816/12 dne 8.11.2012', 16, y);
         doc.setFontSize(8.5);
         doc.setTextColor(40, 40, 40);
       }
@@ -2309,14 +2316,14 @@
       doc.setFontSize(9);
       doc.setTextColor(40, 40, 40);
       doc.setFont('helvetica', 'normal');
-      doc.text(`${isCs ? 'danovy doklad c.' : 'Invoice no.'}: ${inv.number || ''}`, 194, 26, { align: 'right' });
-      doc.text(`${isCs ? 'Datum vystaveni' : 'Invoice Date'}: ${formatInvoiceDateDisplay(inv.invoiceDate || isoDateOffset(0))}`, 194, 31, { align: 'right' });
+      doc.text(`${isCs ? 'daňový doklad č.' : 'Invoice no.'}: ${inv.number || ''}`, 194, 26, { align: 'right' });
+      doc.text(`${isCs ? 'Datum vystavení' : 'Invoice Date'}: ${formatInvoiceDateDisplay(inv.invoiceDate || isoDateOffset(0))}`, 194, 31, { align: 'right' });
       doc.text(`${isCs ? 'Datum splatnosti' : 'Due Date'}: ${formatInvoiceDateDisplay(inv.dueDate)}`, 194, 36, { align: 'right' });
       doc.setDrawColor(220, 224, 230);
       doc.rect(134, 41, 60, 14, 'S');
       doc.setFontSize(8);
       doc.setTextColor(100, 100, 100);
-      doc.text(isCs ? 'Celkem k uhrade' : 'Amount Due', 190, 46, { align: 'right' });
+      doc.text(isCs ? 'Celkem k úhradě' : 'Amount Due', 190, 46, { align: 'right' });
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(12);
       doc.setTextColor(225, 8, 19);
@@ -2329,7 +2336,7 @@
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
       doc.setTextColor(100, 100, 100);
-      doc.text(isCs ? 'Odberatel' : 'Bill to', 16, by);
+      doc.text(isCs ? 'Odběratel' : 'Bill to', 16, by);
       doc.setTextColor(29, 29, 27);
       doc.setFontSize(10);
       doc.text(String(inv.company || ''), 16, by + 5);
@@ -2360,7 +2367,7 @@
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
       doc.setTextColor(60, 60, 60);
-      doc.text(isCs ? 'Mnozstvi' : 'Qty', 18, ty);
+      doc.text(isCs ? 'Množství' : 'Qty', 18, ty);
       doc.text(isCs ? 'Jedn.' : 'Unit', 36, ty);
       doc.text(isCs ? 'Popis' : 'Description', 52, ty);
       doc.text(isCs ? 'Cena/ks' : 'Unit Price', 162, ty, { align: 'right' });
@@ -2372,9 +2379,9 @@
         const q = Number(it.qty) || 0;
         const up = Number(it.unitPrice) || 0;
         const lineTotal = q * up;
-        const descLines = doc.splitTextToSize(String(it.description || ''), 82);
+        const descLines = doc.splitTextToSize(csText(it.description || ''), 82);
         doc.text(q.toFixed(2), 18, ty);
-        doc.text(String(it.unit || ''), 36, ty);
+        doc.text(csText(it.unit || ''), 36, ty);
         doc.text(descLines, 52, ty);
         doc.text(`${cur} ${up.toFixed(2)}`, 162, ty, { align: 'right' });
         doc.text(`${cur} ${lineTotal.toFixed(2)}`, 192, ty, { align: 'right' });
@@ -2397,10 +2404,10 @@
       doc.text(isCs ? 'Platba - Air Bank' : 'Payment - Air Bank', 20, ty + 1);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
-      doc.text(`${isCs ? 'Cislo uctu' : 'Account no.'}: ${bank.accountNo}`, 20, ty + 7);
+      doc.text(`${isCs ? 'Číslo účtu' : 'Account no.'}: ${bank.accountNo}`, 20, ty + 7);
       doc.text(`IBAN: ${bank.iban}`, 20, ty + 12);
       doc.text(`BIC (SWIFT): ${bank.bic}`, 20, ty + 17);
-      doc.text(`${isCs ? 'Variabilni symbol' : 'Transaction ID No.'}: ${inv.number || ''}`, 20, ty + 22);
+      doc.text(`${isCs ? 'Variabilní symbol' : 'Transaction ID No.'}: ${inv.number || ''}`, 20, ty + 22);
 
       doc.setFont('helvetica', 'bold');
       doc.text('PayPal', 120, ty + 1);
@@ -2412,7 +2419,7 @@
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(10);
       doc.setTextColor(225, 8, 19);
-      doc.text(isCs ? 'Dekuji Vam - Tesim se na pristi spolupraci!' : 'Thank you! I look forward to next time.', 105, 274, { align: 'center' });
+      doc.text(isCs ? 'Děkuji Vám - Těším se na příští spolupráci!' : 'Thank you! I look forward to next time.', 105, 274, { align: 'center' });
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
       doc.setTextColor(120, 120, 120);
@@ -2630,7 +2637,7 @@
             <div><label class="font-semibold block mb-1">Currency</label><select name="currency" onchange="if(this.value==='CZK')this.form.bankAccount.value='czk';" class="w-full px-2.5 py-1.5 border rounded-lg">${['USD','EUR','GBP','CZK'].map(c=>`<option ${inv?.currency===c?'selected':''}>${c}</option>`).join('')}</select></div>
             <div><label class="font-semibold block mb-1">Air Bank Account</label><select name="bankAccount" class="w-full px-2.5 py-1.5 border rounded-lg"><option value="eur" ${bankVal==='eur'?'selected':''}>EUR (2624556030/3030)</option><option value="czk" ${bankVal==='czk'?'selected':''}>CZK (2624556014/3030)</option></select></div>
             <div><label class="font-semibold block mb-1">Invoice Date</label><input name="invoiceDate" type="date" value="${initialDate}" onchange="refreshInvoiceNumberFromForm('${id||''}')" class="w-full px-2.5 py-1.5 border rounded-lg" /></div>
-            <div><label class="font-semibold block mb-1">Due Date</label><input name="dueDate" type="date" value="${inv?.dueDate || isoDateOffset(30)}" class="w-full px-2.5 py-1.5 border rounded-lg" /></div>
+            <div><label class="font-semibold block mb-1">Due Date</label><input name="dueDate" type="date" value="${inv?.dueDate || isoDateOffset(14)}" class="w-full px-2.5 py-1.5 border rounded-lg" /></div>
           </div>
           <div class="pt-2 border-t border-slate-200 space-y-2">
             <div class="flex items-center justify-between">
@@ -2700,14 +2707,14 @@
       const inv = state.invoices.find(i => i.id === id); if (!inv) return;
       const newDate = isoDateOffset(0);
       const clientNum = inv.clientNumber || (inv.contactId ? (state.contacts.find(c => c.id === inv.contactId)?.clientNumber || '') : '');
-      state.invoices.unshift({ ...inv, items: inv.items ? inv.items.map(x => ({ ...x })) : undefined, id:'inv_'+Date.now(), number: generateNextInvoiceNumber(clientNum, newDate), status:'Draft', invoiceDate:newDate, dueDate:isoDateOffset(30) });
+      state.invoices.unshift({ ...inv, items: inv.items ? inv.items.map(x => ({ ...x })) : undefined, id:'inv_'+Date.now(), number: generateNextInvoiceNumber(clientNum, newDate), status:'Draft', invoiceDate:newDate, dueDate:isoDateOffset(14) });
       saveState(); renderCurrentView(); showToast('Invoice duplicated');
     }
-    function deleteVoInvoice(id) { state.invoices = state.invoices.filter(i => i.id !== id); saveState(); renderCurrentView(); }
     function printVoInvoice(id) {
       const inv = state.invoices.find(i => i.id === id); if (!inv) return;
       const w = window.open('', '_blank'); if (!w) return;
       const isCs = inv.language === 'cs';
+      const csText = s => isCs ? stripDiacritics(s) : String(s ?? '');
       const bank = getInvoiceBankDetails(inv);
       const items = getInvoiceLineItems(inv);
       const cur = inv.currency || 'EUR';
@@ -2737,34 +2744,34 @@
           <div>
             <div class="brand">RICHARD SAVAGE</div>
             <div class="muted">(he/him) freelance voice actor</div>
-            <div style="margin-top:8px;">Částkova 818/76<br>326 00, Plzeň<br>${isCs ? 'Česká republika' : 'Czech Republic'}<br>+420 736 200 930<br>richard@richardsavagevoice.com<br>www.richardsavagevoice.com</div>
-            <div style="margin-top:6px;"><strong>${isCs ? 'IČ' : 'ID'}:</strong> 01217755 &bull; ${isCs ? 'Nejsem plátce DPH.' : 'NonVAT payer'}</div>
-            ${isCs ? '<div class="muted" style="margin-top:3px;font-size:10px;">Živnostenský list vydal Magistrát města Plzně č.j. MMP/250816/12 dne 8.11.2012</div>' : ''}
+            <div style="margin-top:8px;">${csText('Částkova 818/76')}<br>${csText('326 00, Plzeň')}<br>${isCs ? 'Ceska republika' : 'Czech Republic'}<br>+420 736 200 930<br>richard@richardsavagevoice.com<br>www.richardsavagevoice.com</div>
+            <div style="margin-top:6px;"><strong>${isCs ? 'IC' : 'ID'}:</strong> 01217755 &bull; ${isCs ? 'Nejsem platce DPH.' : 'NonVAT payer'}</div>
+            ${isCs ? '<div class="muted" style="margin-top:3px;font-size:10px;">Zivnostensky list vydal Magistrat mesta Plzne c.j. MMP/250816/12 dne 8.11.2012</div>' : ''}
           </div>
           <div style="text-align:right;">
             <h1>${isCs ? 'FAKTURA' : 'INVOICE'}</h1>
-            <div style="margin-top:6px;"><strong>${isCs ? 'daňový doklad č.' : 'Invoice no.'}:</strong> ${escapeHtml(inv.number)}</div>
-            <div><strong>${isCs ? 'Datum vystavení' : 'Invoice Date'}:</strong> ${formatInvoiceDateDisplay(inv.invoiceDate || isoDateOffset(0))}</div>
+            <div style="margin-top:6px;"><strong>${isCs ? 'danovy doklad c.' : 'Invoice no.'}:</strong> ${escapeHtml(inv.number)}</div>
+            <div><strong>${isCs ? 'Datum vystaveni' : 'Invoice Date'}:</strong> ${formatInvoiceDateDisplay(inv.invoiceDate || isoDateOffset(0))}</div>
             <div><strong>${isCs ? 'Datum splatnosti' : 'Due Date'}:</strong> ${formatInvoiceDateDisplay(inv.dueDate)}</div>
-            <div class="due-box"><div class="muted">${isCs ? 'Celkem k úhradě' : 'Amount Due'}</div><div class="due-amt">${escapeHtml(cur)} ${total.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</div></div>
+            <div class="due-box"><div class="muted">${isCs ? 'Celkem k uhrade' : 'Amount Due'}</div><div class="due-amt">${escapeHtml(cur)} ${total.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</div></div>
           </div>
         </div>
         <hr>
         <div class="row">
           <div>
-            <div class="muted" style="font-weight:700;text-transform:uppercase;">${isCs ? 'Odběratel' : 'Bill to'}</div>
-            <div style="font-size:14px;font-weight:700;margin-top:2px;">${escapeHtml(inv.company)}</div>
-            ${inv.clientAddress ? `<div>${escapeHtml(inv.clientAddress).replace(/\n/g,'<br>')}</div>` : ''}
-            ${inv.clientTax ? `<div style="margin-top:4px;">${escapeHtml(inv.clientTax).replace(/\n/g,'<br>')}</div>` : ''}
+            <div class="muted" style="font-weight:700;text-transform:uppercase;">${isCs ? 'Odberatel' : 'Bill to'}</div>
+            <div style="font-size:14px;font-weight:700;margin-top:2px;">${escapeHtml(csText(inv.company))}</div>
+            ${inv.clientAddress ? `<div>${escapeHtml(csText(inv.clientAddress)).replace(/\n/g,'<br>')}</div>` : ''}
+            ${inv.clientTax ? `<div style="margin-top:4px;">${escapeHtml(csText(inv.clientTax)).replace(/\n/g,'<br>')}</div>` : ''}
           </div>
-          ${inv.project ? `<div style="text-align:right;"><div class="muted" style="font-weight:700;text-transform:uppercase;">${isCs ? 'Projekt' : 'Project'}</div><div style="font-weight:600;margin-top:2px;">${escapeHtml(inv.project)}</div></div>` : ''}
+          ${inv.project ? `<div style="text-align:right;"><div class="muted" style="font-weight:700;text-transform:uppercase;">${isCs ? 'Projekt' : 'Project'}</div><div style="font-weight:600;margin-top:2px;">${escapeHtml(csText(inv.project))}</div></div>` : ''}
         </div>
         <table>
-          <thead><tr><th>${isCs ? 'Množství' : 'Qty'}</th><th>${isCs ? 'Jedn.' : 'Unit'}</th><th>${isCs ? 'Popis' : 'Description'}</th><th class="num">${isCs ? 'Cena/ks' : 'Unit Price'}</th><th class="num">${isCs ? 'Cena' : 'Price'}</th></tr></thead>
+          <thead><tr><th>${isCs ? 'Mnozstvi' : 'Qty'}</th><th>${isCs ? 'Jedn.' : 'Unit'}</th><th>${isCs ? 'Popis' : 'Description'}</th><th class="num">${isCs ? 'Cena/ks' : 'Unit Price'}</th><th class="num">${isCs ? 'Cena' : 'Price'}</th></tr></thead>
           <tbody>
             ${items.map(it => {
               const q = Number(it.qty) || 0; const up = Number(it.unitPrice) || 0;
-              return `<tr><td>${q.toFixed(2)}</td><td>${escapeHtml(it.unit||'')}</td><td>${escapeHtml(it.description||'')}</td><td class="num">${escapeHtml(cur)} ${up.toFixed(2)}</td><td class="num"><strong>${escapeHtml(cur)} ${(q*up).toFixed(2)}</strong></td></tr>`;
+              return `<tr><td>${q.toFixed(2)}</td><td>${escapeHtml(csText(it.unit||''))}</td><td>${escapeHtml(csText(it.description||''))}</td><td class="num">${escapeHtml(cur)} ${up.toFixed(2)}</td><td class="num"><strong>${escapeHtml(cur)} ${(q*up).toFixed(2)}</strong></td></tr>`;
             }).join('')}
           </tbody>
         </table>
@@ -2772,10 +2779,10 @@
         <div class="pay">
           <div>
             <strong>${isCs ? 'Platba' : 'Payment'} &bull; Air Bank</strong><br>
-            ${isCs ? 'Číslo účtu' : 'Account no.'}: ${bank.accountNo}<br>
+            ${isCs ? 'Cislo uctu' : 'Account no.'}: ${bank.accountNo}<br>
             IBAN: ${bank.iban}<br>
             BIC (SWIFT): ${bank.bic}<br>
-            ${isCs ? 'Variabilní symbol' : 'Transaction ID No.'}: <strong>${escapeHtml(inv.number)}</strong>
+            ${isCs ? 'Variabilni symbol' : 'Transaction ID No.'}: <strong>${escapeHtml(inv.number)}</strong>
           </div>
           <div>
             <strong>PayPal</strong><br>
@@ -2784,7 +2791,7 @@
           </div>
         </div>
         <div class="footer">
-          <div class="thanks">${isCs ? 'Děkuji Vám — Těším se na příští spolupráci!' : 'Thank you! I look forward to next time.'}</div>
+          <div class="thanks">${isCs ? 'Dekuji Vam — Tesim se na pristi spolupraci!' : 'Thank you! I look forward to next time.'}</div>
           <div class="muted">RICHARD SAVAGE &bull; richard@richardsavagevoice.com &bull; +420 736 200 930 &bull; www.richardsavagevoice.com</div>
         </div>
         </div>

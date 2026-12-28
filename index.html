@@ -2671,6 +2671,12 @@
       saveState(); closeModal(); renderCurrentView(); showToast('Invoice saved');
     }
     function toggleInvoiceStatus(id) { const inv = state.invoices.find(i => i.id === id); if (!inv) return; inv.status = inv.status === 'Paid' ? 'Sent' : 'Paid'; saveState(); renderCurrentView(); }
+    function deleteVoInvoice(id) {
+      state.invoices = (state.invoices || []).filter(i => i.id !== id);
+      saveState();
+      renderCurrentView();
+      showToast('Invoice deleted');
+    }
     function duplicateVoInvoice(id) {
       const inv = state.invoices.find(i => i.id === id); if (!inv) return;
       const newDate = isoDateOffset(0);

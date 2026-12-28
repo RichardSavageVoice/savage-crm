@@ -2532,7 +2532,10 @@
               <div class="bg-white border border-slate-200 rounded-2xl p-4">
                 <div class="flex items-center justify-between mb-2">
                   <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">${year} Tax Summary (by Currency)</h2>
-                  <span class="text-[11px] text-slate-400">Non-VAT payer</span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-[11px] text-slate-400">Non-VAT payer</span>
+                    <button type="button" onclick="downloadTaxSummaryCsv('${year}')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-blue-50 text-[#1d63dc] border border-blue-200 hover:bg-blue-100">⬇ Download CSV</button>
+                  </div>
                 </div>
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   ${keys.map(cur => `
@@ -2674,6 +2677,38 @@
       const clientNum = inv.clientNumber || (inv.contactId ? (state.contacts.find(c => c.id === inv.contactId)?.clientNumber || '') : '');
       state.invoices.unshift({ ...inv, items: inv.items ? inv.items.map(x => ({ ...x })) : undefined, id:'inv_'+Date.now(), number: generateNextInvoiceNumber(clientNum, newDate), status:'Draft', invoiceDate:newDate, dueDate:isoDateOffset(14) });
       saveState(); renderCurrentView(); showToast('Invoice duplicated');
+    }
+    function downloadTaxSummaryCsv(year) {
+      const y = String(year || new Date().getFullYear());
+      const rows = (state.invoices || []).filter(i => {
+        const d = i.invoiceDate || i.dueDate || '';
+        return d.startsWith(y);
+      }).sort((a, b) => String(a.invoiceDate || '').localeCompare(String(b.invoiceDate || '')));
+      if (!rows.length) { showToast(`No invoices found for ${y}`); return; }
+      const totals = {};
+      rows.forEach(i => {
+        const cur = i.currency || 'EUR';
+        if (!totals[cur]) totals[cur] = { paid: 0, total: 0 };
+        const amt = Number(i.amount) || 0;
+        totals[cur].total += amt;
+        if (i.status === 'Paid') totals[cur].paid += amt;
+      });
+      const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [
+        [`Tax Summary ${y} (Non-VAT payer)`].map(esc).join(','),
+        ['Currency', 'Paid Total', 'Invoiced Total', 'Unpaid Total'].map(esc).join(',')
+      ];
+      Object.keys(totals).sort().forEach(cur => {
+        const t = totals[cur];
+        lines.push([cur, t.paid.toFixed(2), t.total.toFixed(2), (t.total - t.paid).toFixed(2)].map(esc).join(','));
+      });
+      lines.push('');
+      lines.push(['Invoice #', 'Invoice Date', 'Due Date', 'Client / Company', 'Project', 'Status', 'Currency', 'Amount'].map(esc).join(','));
+      rows.forEach(inv => {
+        lines.push([inv.number, inv.invoiceDate || '', inv.dueDate || '', inv.company || '', inv.project || '', inv.status || '', inv.currency || 'EUR', (Number(inv.amount) || 0).toFixed(2)].map(esc).join(','));
+      });
+      triggerDownload(lines.join('\n'), `tax-summary-${y}.csv`, 'text/csv;charset=utf-8;');
+      showToast(`Downloaded tax-summary-${y}.csv`);
     }
     function printVoInvoice(id) {
       const inv = state.invoices.find(i => i.id === id); if (!inv) return;

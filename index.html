@@ -783,6 +783,7 @@
       const builtIn = [
         { key: 'contact', label: 'Contact', defaultWidth: 220, isCustom: false },
         { key: 'company', label: 'Company', defaultWidth: 180, isCustom: false },
+        { key: 'pipeline', label: 'Pipeline / Stage', defaultWidth: 200, isCustom: false },
         { key: 'tags', label: 'Tags', defaultWidth: 180, isCustom: false },
         { key: 'email', label: 'Email / Phone', defaultWidth: 220, isCustom: false },
         { key: 'dateAdded', label: 'Date Added', defaultWidth: 120, isCustom: false },
@@ -906,6 +907,25 @@
       showToast('Custom column deleted');
     }
 
+    function getContactPipelineInfo(c) {
+      const linked = (state.deals || []).filter(d =>
+        d.contactId === c.id ||
+        (!d.contactId && c.company && d.company && d.company.toLowerCase() === c.company.toLowerCase()) ||
+        (!d.contactId && c.name && d.title && d.title.toLowerCase() === c.name.toLowerCase())
+      );
+      return linked.map(d => {
+        const pipe = (state.pipelines || []).find(p => p.id === d.pipelineId);
+        const stage = pipe?.stages?.find(s => s.id === d.stageId);
+        return {
+          deal: d,
+          pipelineName: pipe?.name || 'Pipeline',
+          stageName: stage?.name || 'Stage',
+          stageColor: stage?.color || '#64748b',
+          stageBg: stage?.bgColor || '#f1f5f9'
+        };
+      });
+    }
+
     function renderContactCell(c, col) {
       if (col.key === 'contact') {
         return `<td class="px-4 py-3">
@@ -916,6 +936,16 @@
       }
       if (col.key === 'company') {
         return `<td class="px-4 py-3 text-xs truncate">${escapeHtml(c.company || '')}</td>`;
+      }
+      if (col.key === 'pipeline') {
+        const infos = getContactPipelineInfo(c);
+        if (!infos.length) return `<td class="px-4 py-3 text-xs text-slate-400">—</td>`;
+        return `<td class="px-4 py-3"><div class="flex flex-col gap-1">${infos.map(info => `
+          <div class="inline-flex items-center gap-1.5 text-[11px] min-w-0">
+            <span class="px-1.5 py-0.5 rounded-full font-semibold truncate" style="background:${getStageSurfaceColor(info.stageColor, info.stageBg, true)};color:${state.settings?.darkMode ? '#f8fafc' : info.stageColor};border:1px solid ${info.stageColor}33;">${escapeHtml(info.stageName)}</span>
+            <span class="text-[10px] text-slate-500 truncate">${escapeHtml(info.pipelineName)}</span>
+          </div>
+        `).join('')}</div></td>`;
       }
       if (col.key === 'tags') {
         return `<td class="px-4 py-3"><div class="flex flex-wrap gap-1">${(c.tags || []).map(t => renderTagPill(t)).join('')}</div></td>`;
@@ -949,6 +979,10 @@
     function getContactSortValue(c, colKey) {
       if (colKey === 'contact') return String(c.name || '').trim().toLowerCase();
       if (colKey === 'company') return String(c.company || '').trim().toLowerCase();
+      if (colKey === 'pipeline') {
+        const infos = getContactPipelineInfo(c);
+        return infos.length ? `${infos[0].pipelineName} ${infos[0].stageName}`.toLowerCase() : '';
+      }
       if (colKey === 'tags') return (c.tags || []).join(', ').trim().toLowerCase();
       if (colKey === 'email') return String(c.email || c.phone || '').trim().toLowerCase();
       if (colKey === 'dateAdded') return String(c.dateAdded || '');
@@ -2677,6 +2711,27 @@
             <div><label class="font-semibold block mb-1">Invoice Date</label><input name="invoiceDate" type="date" value="${initialDate}" onchange="refreshInvoiceNumberFromForm('${id||''}')" class="w-full px-2.5 py-1.5 border rounded-lg" /></div>
             <div><label class="font-semibold block mb-1">Due Date</label><input name="dueDate" type="date" value="${inv?.dueDate || isoDateOffset(14)}" class="w-full px-2.5 py-1.5 border rounded-lg" /></div>
           </div>
+          <div class="pt-2 border-t border-slate-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="font-bold text-[#1d63dc]">Pipeline &amp; Stage</div>
+              <button type="button" onclick="openAddContactToPipelineModal('${c.id}')" class="text-[11px] font-semibold text-emerald-700 hover:underline">+ Add to Pipeline</button>
+            </div>
+            ${(() => {
+              const infos = getContactPipelineInfo(c);
+              if (!infos.length) return `<p class="text-[11px] text-slate-400">Not in any pipeline yet.</p>`;
+              return `<div class="space-y-1.5">${infos.map(info => `
+                <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200">
+                  <div class="min-w-0">
+                    <div class="font-semibold truncate">${escapeHtml(info.pipelineName)}</div>
+                    <div class="text-[10px] text-slate-500 truncate">${escapeHtml(info.deal.title || '')}</div>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0" style="background:${getStageSurfaceColor(info.stageColor, info.stageBg, true)};color:${state.settings?.darkMode ? '#f8fafc' : info.stageColor};border:1px solid ${info.stageColor}33;">${escapeHtml(info.stageName)}</span>
+                </div>
+              `).join('')}</div>`;
+            })()}
+          </div>
+          <div class="pt-2 border-t border-slate-200 space-y-2">
+            <div class="font-bold text-[#1d63dc]">Optional Invoicing Details</div>
           <div class="pt-2 border-t border-slate-200 space-y-2">
             <div class="flex items-center justify-between">
               <label class="font-bold">Line Items</label>

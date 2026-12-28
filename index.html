@@ -8,6 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -2267,186 +2268,133 @@
       form.number.value = generateNextInvoiceNumber(form.clientNumber.value, form.invoiceDate.value, excludeId);
     }
 
-    function generateInvoicePdfBase64(inv) {
-      if (!window.jspdf || !window.jspdf.jsPDF) {
-        showToast('PDF library still loading, please try again in a second');
-        return null;
-      }
-      const { jsPDF } = window.jspdf;
-      const doc = new jsPDF();
+    function buildInvoiceHtml(inv, forCanvas = false) {
       const isCs = inv.language === 'cs';
       const bank = getInvoiceBankDetails(inv);
       const items = getInvoiceLineItems(inv);
       const cur = inv.currency || 'EUR';
       const total = items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.unitPrice) || 0), 0);
-      const csText = s => isCs ? stripDiacritics(s) : String(s ?? '');
+      const wmOpacity = Number(state.settings?.invoiceWatermarkOpacity) || 0.08;
+      const wmStyle = forCanvas
+        ? `position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:92%;max-height:92%;object-fit:contain;opacity:${wmOpacity};pointer-events:none;z-index:0;`
+        : `position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:95vw;max-width:none;max-height:95vh;object-fit:contain;opacity:${wmOpacity};pointer-events:none;z-index:0;`;
 
-      // Optional Watermark Logo (centered behind content)
-      if (state.settings?.invoiceWatermark) {
-        try {
-          const wmOpacity = Math.max(0.02, Math.min(0.5, Number(state.settings.invoiceWatermarkOpacity) || 0.08));
-          const wmFormat = state.settings.invoiceWatermark.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
-          if (doc.GState && doc.setGState) {
-            doc.saveGraphicsState();
-            doc.setGState(new doc.GState({ opacity: wmOpacity }));
-            doc.addImage(state.settings.invoiceWatermark, wmFormat, 5, 48, 200, 200, undefined, 'FAST');
-            doc.restoreGraphicsState();
-          } else {
-            doc.addImage(state.settings.invoiceWatermark, wmFormat, 5, 48, 200, 200, undefined, 'FAST');
-          }
-        } catch (err) {
-          console.warn('Could not draw invoice watermark:', err);
-        }
-      }
-
-      // Header - Supplier
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(18);
-      doc.setTextColor(29, 29, 27);
-      doc.text('RICHARD SAVAGE', 16, 20);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
-      doc.setTextColor(90, 90, 90);
-      doc.text('(he/him) freelance voice actor', 16, 25.5);
-      doc.setTextColor(40, 40, 40);
-      let y = 32;
-      doc.text('Částkova 818/76, 326 00, Plzeň, ' + (isCs ? 'Česká republika' : 'Czech Republic'), 16, y); y += 4.5;
-      doc.text('+420 736 200 930  |  richard@richardsavagevoice.com', 16, y); y += 4.5;
-      doc.text('www.richardsavagevoice.com', 16, y); y += 4.5;
-      doc.text(`${isCs ? 'IČ' : 'ID'}: 01217755  |  ${isCs ? 'Nejsem plátce DPH.' : 'NonVAT payer'}`, 16, y); y += 4.5;
-      if (isCs) {
-        doc.setFontSize(7.5);
-        doc.setTextColor(100, 100, 100);
-        doc.text('Živnostenský list vydal Magistrát města Plzně č.j. MMP/250816/12 dne 8.11.2012', 16, y);
-        doc.setFontSize(8.5);
-        doc.setTextColor(40, 40, 40);
-      }
-
-      // Header - Invoice Box
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(16);
-      doc.setTextColor(225, 8, 19);
-      doc.text(isCs ? 'FAKTURA' : 'INVOICE', 194, 20, { align: 'right' });
-      doc.setFontSize(9);
-      doc.setTextColor(40, 40, 40);
-      doc.setFont('helvetica', 'normal');
-      doc.text(`${isCs ? 'daňový doklad č.' : 'Invoice no.'}: ${inv.number || ''}`, 194, 26, { align: 'right' });
-      doc.text(`${isCs ? 'Datum vystavení' : 'Invoice Date'}: ${formatInvoiceDateDisplay(inv.invoiceDate || isoDateOffset(0))}`, 194, 31, { align: 'right' });
-      doc.text(`${isCs ? 'Datum splatnosti' : 'Due Date'}: ${formatInvoiceDateDisplay(inv.dueDate)}`, 194, 36, { align: 'right' });
-      doc.setDrawColor(220, 224, 230);
-      doc.rect(134, 41, 60, 14, 'S');
-      doc.setFontSize(8);
-      doc.setTextColor(100, 100, 100);
-      doc.text(isCs ? 'Celkem k úhradě' : 'Amount Due', 190, 46, { align: 'right' });
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(12);
-      doc.setTextColor(225, 8, 19);
-      doc.text(`${cur} ${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 190, 52.5, { align: 'right' });
-
-      // Bill To & Project
-      let by = 60;
-      doc.setDrawColor(220, 224, 230);
-      doc.line(16, by - 4, 194, by - 4);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor(100, 100, 100);
-      doc.text(isCs ? 'Odběratel' : 'Bill to', 16, by);
-      doc.setTextColor(29, 29, 27);
-      doc.setFontSize(10);
-      doc.text(String(inv.company || ''), 16, by + 5);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
-      let cy = by + 10;
-      if (inv.clientAddress) {
-        String(inv.clientAddress).split(/\r?\n/).forEach(line => {
-          doc.text(line.trim(), 16, cy); cy += 4.2;
-        });
-      }
-      if (inv.clientTax) {
-        doc.text(String(inv.clientTax), 16, cy); cy += 4.2;
-      }
-      if (inv.project) {
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(100, 100, 100);
-        doc.text(isCs ? 'Projekt' : 'Project', 120, by);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(29, 29, 27);
-        doc.text(String(inv.project), 120, by + 5);
-      }
-
-      // Line Items Table
-      let ty = Math.max(cy + 8, by + 26);
-      doc.setDrawColor(200, 204, 212);
-      doc.line(16, ty + 2.5, 194, ty + 2.5);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor(60, 60, 60);
-      doc.text(isCs ? 'Množství' : 'Qty', 18, ty);
-      doc.text(isCs ? 'Jedn.' : 'Unit', 36, ty);
-      doc.text(isCs ? 'Popis' : 'Description', 52, ty);
-      doc.text(isCs ? 'Cena/ks' : 'Unit Price', 162, ty, { align: 'right' });
-      doc.text(isCs ? 'Cena' : 'Price', 192, ty, { align: 'right' });
-      ty += 7;
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(29, 29, 27);
-      items.forEach(it => {
-        const q = Number(it.qty) || 0;
-        const up = Number(it.unitPrice) || 0;
-        const lineTotal = q * up;
-        const descLines = doc.splitTextToSize(csText(it.description || ''), 82);
-        doc.text(q.toFixed(2), 18, ty);
-        doc.text(csText(it.unit || ''), 36, ty);
-        doc.text(descLines, 52, ty);
-        doc.text(`${cur} ${up.toFixed(2)}`, 162, ty, { align: 'right' });
-        doc.text(`${cur} ${lineTotal.toFixed(2)}`, 192, ty, { align: 'right' });
-        ty += Math.max(7, descLines.length * 4.5 + 3);
-      });
-      doc.setDrawColor(200, 200, 200);
-      doc.line(16, ty, 194, ty);
-      ty += 7;
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.text(`${isCs ? 'Celkem' : 'Total'}: ${cur} ${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 192, ty, { align: 'right' });
-
-      // Payment Details
-      ty += 14;
-      doc.setDrawColor(220, 224, 230);
-      doc.rect(16, ty - 5, 178, 30, 'S');
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.5);
-      doc.setTextColor(29, 29, 27);
-      doc.text(isCs ? 'Platba - Air Bank' : 'Payment - Air Bank', 20, ty + 1);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
-      doc.text(`${isCs ? 'Číslo účtu' : 'Account no.'}: ${bank.accountNo}`, 20, ty + 7);
-      doc.text(`IBAN: ${bank.iban}`, 20, ty + 12);
-      doc.text(`BIC (SWIFT): ${bank.bic}`, 20, ty + 17);
-      doc.text(`${isCs ? 'Variabilní symbol' : 'Transaction ID No.'}: ${inv.number || ''}`, 20, ty + 22);
-
-      doc.setFont('helvetica', 'bold');
-      doc.text('PayPal', 120, ty + 1);
-      doc.setFont('helvetica', 'normal');
-      doc.text('richard@richardsavagevoice.com', 120, ty + 7);
-      doc.text('https://www.paypal.me/RichardSavageVoice', 120, ty + 12);
-
-      // Footer
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(10);
-      doc.setTextColor(225, 8, 19);
-      doc.text(isCs ? 'Děkuji Vám - Těším se na příští spolupráci!' : 'Thank you! I look forward to next time.', 105, 274, { align: 'center' });
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(120, 120, 120);
-      doc.text('RICHARD SAVAGE  |  richard@richardsavagevoice.com  |  +420 736 200 930  |  www.richardsavagevoice.com', 105, 281, { align: 'center' });
-
-      const dataUri = doc.output('datauristring');
-      return dataUri.split(',')[1] || null;
+      return `
+        ${state.settings?.invoiceWatermark ? `<img src="${state.settings.invoiceWatermark}" style="${wmStyle}" alt="Watermark" />` : ''}
+        <div style="position:relative;z-index:1;display:flex;flex-direction:column;min-height:${forCanvas ? '1040px' : 'auto'};">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:24px;">
+            <div>
+              <div style="font-size:22px;font-weight:800;margin:0;letter-spacing:-0.5px;">RICHARD SAVAGE</div>
+              <div style="color:#64748b;font-size:11px;">(he/him) freelance voice actor</div>
+              <div style="margin-top:8px;">Částkova 818/76<br>326 00, Plzeň<br>${isCs ? 'Česká republika' : 'Czech Republic'}<br>+420 736 200 930<br>richard@richardsavagevoice.com<br>www.richardsavagevoice.com</div>
+              <div style="margin-top:6px;"><strong>${isCs ? 'IČ' : 'ID'}:</strong> 01217755 &bull; ${isCs ? 'Nejsem plátce DPH.' : 'NonVAT payer'}</div>
+              ${isCs ? '<div style="color:#64748b;margin-top:3px;font-size:10px;">Živnostenský list vydal Magistrát města Plzně č.j. MMP/250816/12 dne 8.11.2012</div>' : ''}
+            </div>
+            <div style="text-align:right;">
+              <h1 style="color:#E10813;margin:0;font-size:26px;letter-spacing:0.5px;">${isCs ? 'FAKTURA' : 'INVOICE'}</h1>
+              <div style="margin-top:6px;"><strong>${isCs ? 'daňový doklad č.' : 'Invoice no.'}:</strong> ${escapeHtml(inv.number)}</div>
+              <div><strong>${isCs ? 'Datum vystavení' : 'Invoice Date'}:</strong> ${formatInvoiceDateDisplay(inv.invoiceDate || isoDateOffset(0))}</div>
+              <div><strong>${isCs ? 'Datum splatnosti' : 'Due Date'}:</strong> ${formatInvoiceDateDisplay(inv.dueDate)}</div>
+              <div style="background:transparent;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;text-align:right;margin-top:8px;">
+                <div style="color:#64748b;font-size:11px;">${isCs ? 'Celkem k úhradě' : 'Amount Due'}</div>
+                <div style="font-size:18px;font-weight:800;color:#E10813;">${escapeHtml(cur)} ${total.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</div>
+              </div>
+            </div>
+          </div>
+          <hr style="border:0;border-top:1px solid #e2e8f0;margin:18px 0;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:24px;">
+            <div>
+              <div style="color:#64748b;font-size:11px;font-weight:700;text-transform:uppercase;">${isCs ? 'Odběratel' : 'Bill to'}</div>
+              <div style="font-size:14px;font-weight:700;margin-top:2px;">${escapeHtml(inv.company || '')}</div>
+              ${inv.clientAddress ? `<div>${escapeHtml(inv.clientAddress).replace(/\n/g,'<br>')}</div>` : ''}
+              ${inv.clientTax ? `<div style="margin-top:4px;">${escapeHtml(inv.clientTax).replace(/\n/g,'<br>')}</div>` : ''}
+            </div>
+            ${inv.project ? `<div style="text-align:right;"><div style="color:#64748b;font-size:11px;font-weight:700;text-transform:uppercase;">${isCs ? 'Projekt' : 'Project'}</div><div style="font-weight:600;margin-top:2px;">${escapeHtml(inv.project)}</div></div>` : ''}
+          </div>
+          <table style="width:100%;border-collapse:collapse;margin-top:14px;background:transparent;">
+            <thead>
+              <tr>
+                <th style="background:transparent;padding:9px 10px;border-bottom:2px solid #cbd5e1;text-align:left;font-size:11px;text-transform:uppercase;color:#475569;">${isCs ? 'Množství' : 'Qty'}</th>
+                <th style="background:transparent;padding:9px 10px;border-bottom:2px solid #cbd5e1;text-align:left;font-size:11px;text-transform:uppercase;color:#475569;">${isCs ? 'Jedn.' : 'Unit'}</th>
+                <th style="background:transparent;padding:9px 10px;border-bottom:2px solid #cbd5e1;text-align:left;font-size:11px;text-transform:uppercase;color:#475569;">${isCs ? 'Popis' : 'Description'}</th>
+                <th style="background:transparent;padding:9px 10px;border-bottom:2px solid #cbd5e1;text-align:right;white-space:nowrap;font-size:11px;text-transform:uppercase;color:#475569;">${isCs ? 'Cena/ks' : 'Unit Price'}</th>
+                <th style="background:transparent;padding:9px 10px;border-bottom:2px solid #cbd5e1;text-align:right;white-space:nowrap;font-size:11px;text-transform:uppercase;color:#475569;">${isCs ? 'Cena' : 'Price'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${items.map(it => {
+                const q = Number(it.qty) || 0; const up = Number(it.unitPrice) || 0;
+                return `<tr>
+                  <td style="padding:10px;border-bottom:1px solid #e2e8f0;vertical-align:top;background:transparent;">${q.toFixed(2)}</td>
+                  <td style="padding:10px;border-bottom:1px solid #e2e8f0;vertical-align:top;background:transparent;">${escapeHtml(it.unit||'')}</td>
+                  <td style="padding:10px;border-bottom:1px solid #e2e8f0;vertical-align:top;background:transparent;">${escapeHtml(it.description||'')}</td>
+                  <td style="padding:10px;border-bottom:1px solid #e2e8f0;vertical-align:top;background:transparent;text-align:right;white-space:nowrap;">${escapeHtml(cur)} ${up.toFixed(2)}</td>
+                  <td style="padding:10px;border-bottom:1px solid #e2e8f0;vertical-align:top;background:transparent;text-align:right;white-space:nowrap;"><strong>${escapeHtml(cur)} ${(q*up).toFixed(2)}</strong></td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+          <div style="text-align:right;font-size:15px;font-weight:800;margin-top:12px;">${isCs ? 'Celkem' : 'Total'}: ${escapeHtml(cur)} ${total.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</div>
+          <div style="display:flex;gap:32px;background:transparent;border:1px solid #e2e8f0;border-radius:10px;padding:14px 18px;margin-top:22px;font-size:11.5px;">
+            <div>
+              <strong>${isCs ? 'Platba' : 'Payment'} &bull; Air Bank</strong><br>
+              ${isCs ? 'Číslo účtu' : 'Account no.'}: ${bank.accountNo}<br>
+              IBAN: ${bank.iban}<br>
+              BIC (SWIFT): ${bank.bic}<br>
+              ${isCs ? 'Variabilní symbol' : 'Transaction ID No.'}: <strong>${escapeHtml(inv.number)}</strong>
+            </div>
+            <div>
+              <strong>PayPal</strong><br>
+              richard@richardsavagevoice.com<br>
+              https://www.paypal.me/RichardSavageVoice
+            </div>
+          </div>
+          <div style="text-align:center;margin-top:${forCanvas ? 'auto' : '34px'};padding-top:28px;">
+            <div style="color:#E10813;font-weight:700;font-size:14px;margin-bottom:4px;">${isCs ? 'Děkuji Vám — Těším se na příští spolupráci!' : 'Thank you! I look forward to next time.'}</div>
+            <div style="color:#64748b;font-size:11px;">RICHARD SAVAGE &bull; richard@richardsavagevoice.com &bull; +420 736 200 930 &bull; www.richardsavagevoice.com</div>
+          </div>
+        </div>
+      `;
     }
 
-    function emailVoInvoice(id) {
+    async function generateInvoicePdfBase64(inv) {
+      if (!window.jspdf?.jsPDF || !window.html2canvas) {
+        showToast('PDF library still loading, please try again in a second');
+        return null;
+      }
+      const container = document.createElement('div');
+      container.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;min-height:1123px;padding:40px 44px;background:#ffffff;color:#1D1D1B;font-family:Inter,Arial,sans-serif;font-size:12px;line-height:1.45;box-sizing:border-box;';
+      container.innerHTML = buildInvoiceHtml(inv, true);
+      document.body.appendChild(container);
+      try {
+        const canvas = await window.html2canvas(container, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff'
+        });
+        const imgData = canvas.toDataURL('image/jpeg', 0.92);
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF('p', 'mm', 'a4');
+        const pageW = doc.internal.pageSize.getWidth();
+        const pageH = doc.internal.pageSize.getHeight();
+        const imgH = (canvas.height * pageW) / canvas.width;
+        doc.addImage(imgData, 'JPEG', 0, 0, pageW, Math.min(imgH, pageH));
+        const dataUri = doc.output('datauristring');
+        return dataUri.split(',')[1] || null;
+      } catch (err) {
+        console.error('PDF render error:', err);
+        showToast('Failed to generate invoice PDF');
+        return null;
+      } finally {
+        document.body.removeChild(container);
+      }
+    }
+
+    async function emailVoInvoice(id) {
       const inv = state.invoices.find(i => i.id === id);
       if (!inv) return;
-      const base64 = generateInvoicePdfBase64(inv);
+      showToast('Generating invoice PDF...');
+      const base64 = await generateInvoicePdfBase64(inv);
       if (!base64) return;
       const matchedContact = state.contacts.find(c =>
         (inv.contactId && c.id === inv.contactId) ||
@@ -2730,89 +2678,7 @@
     function printVoInvoice(id) {
       const inv = state.invoices.find(i => i.id === id); if (!inv) return;
       const w = window.open('', '_blank'); if (!w) return;
-      const isCs = inv.language === 'cs';
-      const csText = s => isCs ? stripDiacritics(s) : String(s ?? '');
-      const bank = getInvoiceBankDetails(inv);
-      const items = getInvoiceLineItems(inv);
-      const cur = inv.currency || 'EUR';
-      const total = items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.unitPrice) || 0), 0);
-      w.document.write(`<!DOCTYPE html><html><head><title>${escapeHtml(inv.number)}</title><style>
-        body{font-family:Inter,Arial,sans-serif;padding:36px 44px;color:#1D1D1B;font-size:12px;line-height:1.45;}
-        .row{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;}
-        h1{color:#E10813;margin:0;font-size:26px;letter-spacing:0.5px;}
-        .brand{font-size:22px;font-weight:800;margin:0;letter-spacing:-0.5px;}
-        .muted{color:#64748b;font-size:11px;}
-        .due-box{background:transparent;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;text-align:right;margin-top:8px;}
-        .due-amt{font-size:18px;font-weight:800;color:#E10813;}
-        hr{border:0;border-top:1px solid #e2e8f0;margin:18px 0;}
-        table{width:100%;border-collapse:collapse;margin-top:14px;background:transparent;}
-        th{background:transparent;padding:9px 10px;border-bottom:2px solid #cbd5e1;text-align:left;font-size:11px;text-transform:uppercase;color:#475569;}
-        td{padding:10px;border-bottom:1px solid #e2e8f0;vertical-align:top;background:transparent;}
-        .num{text-align:right;white-space:nowrap;}
-        .pay{display:flex;gap:32px;background:transparent;border:1px solid #e2e8f0;border-radius:10px;padding:14px 18px;margin-top:22px;font-size:11.5px;}
-        .footer{text-align:center;margin-top:34px;}
-        .thanks{color:#E10813;font-weight:700;font-size:14px;margin-bottom:4px;}
-        .watermark{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:95vw;max-width:none;max-height:95vh;object-fit:contain;opacity:${Number(state.settings?.invoiceWatermarkOpacity) || 0.08};pointer-events:none;z-index:0;}
-        .page-content{position:relative;z-index:1;}
-      </style></head><body>
-        ${state.settings?.invoiceWatermark ? `<img src="${state.settings.invoiceWatermark}" class="watermark" alt="Watermark" />` : ''}
-        <div class="page-content">
-        <div class="row">
-          <div>
-            <div class="brand">RICHARD SAVAGE</div>
-            <div class="muted">(he/him) freelance voice actor</div>
-            <div style="margin-top:8px;">${csText('Částkova 818/76')}<br>${csText('326 00, Plzeň')}<br>${isCs ? 'Ceska republika' : 'Czech Republic'}<br>+420 736 200 930<br>richard@richardsavagevoice.com<br>www.richardsavagevoice.com</div>
-            <div style="margin-top:6px;"><strong>${isCs ? 'IC' : 'ID'}:</strong> 01217755 &bull; ${isCs ? 'Nejsem platce DPH.' : 'NonVAT payer'}</div>
-            ${isCs ? '<div class="muted" style="margin-top:3px;font-size:10px;">Zivnostensky list vydal Magistrat mesta Plzne c.j. MMP/250816/12 dne 8.11.2012</div>' : ''}
-          </div>
-          <div style="text-align:right;">
-            <h1>${isCs ? 'FAKTURA' : 'INVOICE'}</h1>
-            <div style="margin-top:6px;"><strong>${isCs ? 'danovy doklad c.' : 'Invoice no.'}:</strong> ${escapeHtml(inv.number)}</div>
-            <div><strong>${isCs ? 'Datum vystaveni' : 'Invoice Date'}:</strong> ${formatInvoiceDateDisplay(inv.invoiceDate || isoDateOffset(0))}</div>
-            <div><strong>${isCs ? 'Datum splatnosti' : 'Due Date'}:</strong> ${formatInvoiceDateDisplay(inv.dueDate)}</div>
-            <div class="due-box"><div class="muted">${isCs ? 'Celkem k uhrade' : 'Amount Due'}</div><div class="due-amt">${escapeHtml(cur)} ${total.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</div></div>
-          </div>
-        </div>
-        <hr>
-        <div class="row">
-          <div>
-            <div class="muted" style="font-weight:700;text-transform:uppercase;">${isCs ? 'Odberatel' : 'Bill to'}</div>
-            <div style="font-size:14px;font-weight:700;margin-top:2px;">${escapeHtml(csText(inv.company))}</div>
-            ${inv.clientAddress ? `<div>${escapeHtml(csText(inv.clientAddress)).replace(/\n/g,'<br>')}</div>` : ''}
-            ${inv.clientTax ? `<div style="margin-top:4px;">${escapeHtml(csText(inv.clientTax)).replace(/\n/g,'<br>')}</div>` : ''}
-          </div>
-          ${inv.project ? `<div style="text-align:right;"><div class="muted" style="font-weight:700;text-transform:uppercase;">${isCs ? 'Projekt' : 'Project'}</div><div style="font-weight:600;margin-top:2px;">${escapeHtml(csText(inv.project))}</div></div>` : ''}
-        </div>
-        <table>
-          <thead><tr><th>${isCs ? 'Mnozstvi' : 'Qty'}</th><th>${isCs ? 'Jedn.' : 'Unit'}</th><th>${isCs ? 'Popis' : 'Description'}</th><th class="num">${isCs ? 'Cena/ks' : 'Unit Price'}</th><th class="num">${isCs ? 'Cena' : 'Price'}</th></tr></thead>
-          <tbody>
-            ${items.map(it => {
-              const q = Number(it.qty) || 0; const up = Number(it.unitPrice) || 0;
-              return `<tr><td>${q.toFixed(2)}</td><td>${escapeHtml(csText(it.unit||''))}</td><td>${escapeHtml(csText(it.description||''))}</td><td class="num">${escapeHtml(cur)} ${up.toFixed(2)}</td><td class="num"><strong>${escapeHtml(cur)} ${(q*up).toFixed(2)}</strong></td></tr>`;
-            }).join('')}
-          </tbody>
-        </table>
-        <div style="text-align:right;font-size:15px;font-weight:800;margin-top:12px;">${isCs ? 'Celkem' : 'Total'}: ${escapeHtml(cur)} ${total.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</div>
-        <div class="pay">
-          <div>
-            <strong>${isCs ? 'Platba' : 'Payment'} &bull; Air Bank</strong><br>
-            ${isCs ? 'Cislo uctu' : 'Account no.'}: ${bank.accountNo}<br>
-            IBAN: ${bank.iban}<br>
-            BIC (SWIFT): ${bank.bic}<br>
-            ${isCs ? 'Variabilni symbol' : 'Transaction ID No.'}: <strong>${escapeHtml(inv.number)}</strong>
-          </div>
-          <div>
-            <strong>PayPal</strong><br>
-            richard@richardsavagevoice.com<br>
-            https://www.paypal.me/RichardSavageVoice
-          </div>
-        </div>
-        <div class="footer">
-          <div class="thanks">${isCs ? 'Dekuji Vam — Tesim se na pristi spolupraci!' : 'Thank you! I look forward to next time.'}</div>
-          <div class="muted">RICHARD SAVAGE &bull; richard@richardsavagevoice.com &bull; +420 736 200 930 &bull; www.richardsavagevoice.com</div>
-        </div>
-        </div>
-        <script>window.onload=()=>window.print();<\/script></body></html>`);
+      w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${escapeHtml(inv.number)}</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet"><style>body{font-family:Inter,Arial,sans-serif;padding:36px 44px;color:#1D1D1B;font-size:12px;line-height:1.45;margin:0;}</style></head><body>${buildInvoiceHtml(inv, false)}<script>window.onload=()=>window.print();<\/script></body></html>`);
       w.document.close();
     }
 

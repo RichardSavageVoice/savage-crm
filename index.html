@@ -1505,6 +1505,15 @@
                 const stDeals = pipeDeals.filter(d => d.stageId === st.id);
                 return `
                   <div ondragover="event.preventDefault(); this.classList.add('drag-over-col')" ondragleave="this.classList.remove('drag-over-col')" ondrop="dropDealOnStage(event,'${st.id}'); this.classList.remove('drag-over-col')" class="w-72 shrink-0 rounded-2xl border border-slate-200 p-3 space-y-2.5" style="background:${getStageSurfaceColor(st.color, st.bgColor, false)}">
+                    <div class="flex items-center justify-between">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${st.color}"></span>
+                        <span class="text-xs font-bold truncate">${escapeHtml(st.name)}</span>
+                        <span class="text-[11px] text-slate-500">(${stDeals.length})</span>
+                      </div>
+                      <button onclick="openStageColorModal('${pipe.id}','${st.id}')" title="Stage Colors" class="text-xs px-1.5 py-0.5 rounded hover:bg-slate-200/70">🎨</button>
+                    </div>
+                    <div class="space-y-2 min-h-[120px]">
                       ${stDeals.map(d => {
                         const linkedContact = (state.contacts || []).find(c =>
                           d.contactId === c.id ||
